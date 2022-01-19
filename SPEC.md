@@ -1,0 +1,2 @@
+# Market data pipeline
+Generate deterministic versioned ticks with gaps, bursts, duplicates and late arrivals. Limit outstanding work. Send through real Kafka to a PostgreSQL sink. Prove one durable effect per source sequence by halting worker processes before and after commit. Replay event-time OHLCV, show lag and missing sequences in React. Verify API validation, keyboard controls, populated throughput, restart, offline setup and deterministic packaging.
