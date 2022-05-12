@@ -1,0 +1,59 @@
+package tick;
+
+import java.util.*;
+import java.util.concurrent.*;
+import java.nio.file.*;
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import org.junit.jupiter.api.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class TicksTest {
+    static EmbeddedPostgres pg;
+    static com.zaxxer.hikari.HikariDataSource pool;
+    static Ticks app;
+    @BeforeAll static void init()throws Exception {
+        pg=Database.open(Files.createTempDirectory(Path.of("target"),"test"));
+        pool=new com.zaxxer.hikari.HikariDataSource();
+        pool.setDataSource(pg.getPostgresDatabase());
+        pool.setMaximumPoolSize(8);
+        app=new Ticks(pool);
+    }
+    @AfterAll static void end()throws Exception{
+        if(pool!=null)pool.close();
+        if(pg!=null)pg.close();
+    }
+    long count(String sql){return app.db.queryForObject(sql,Long.class);}
+    @BeforeEach void reset(){
+        app.db.execute("TRUNCATE spool,receipt,ticks RESTART IDENTITY;UPDATE feed SET next_seq=1");
+    }
+    void drain(){
+        while(app.lag()>0)for(var p:app.pending())app.receive(p.id(),p.payload(),p.id());
+    }
+    @Test void schema(){
+        assertEquals(1,Ticks.Tick.parse("1,1,22,94").size());
+        assertEquals(3,Ticks.Tick.parse("2,1,22,94,3").size());
+        for(String bad:List.of("3,1,1,1,1","2,7","1,1,2,3,4","1,0,1,1","2,1,2,3,0"))
+            assertThrows(IllegalArgumentException.class,()->Ticks.Tick.parse(bad));
+    }
+    
+    
+    
+    int worker(Pipe pipe,long offset,String phase)throws Exception{
+        var child=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),
+            "-Djava.io.tmpdir="+Path.of(".runtime").toAbsolutePath(),"-cp",
+            System.getProperty("surefire.test.class.path",System.getProperty("java.class.path")),
+            Worker.class.getName(),String.valueOf(pg.getPort()),pipe.broker.getBrokersAsString(),
+            String.valueOf(offset),phase).redirectErrorStream(true).redirectOutput(Path.of("target",phase+".log").toFile()).start();
+        assertTrue(child.waitFor(75,TimeUnit.SECONDS));return child.exitValue();
+    }
+    
+    
+
+    
+
+    
+
+    
+
+    
+}
