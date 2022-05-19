@@ -35,7 +35,14 @@ class TicksTest {
         for(String bad:List.of("3,1,1,1,1","2,7","1,1,2,3,4","1,0,1,1","2,1,2,3,0"))
             assertThrows(IllegalArgumentException.class,()->Ticks.Tick.parse(bad));
     }
-    
+    @Test void outOfOrder(){
+        app.generate(34,8);drain();
+        assertEquals(32,count("select count(*) from ticks"));
+        assertEquals(2,count("select count(*) from ticks where late"));
+        assertEquals(3,count("select count(*) from receipt")-32);
+        assertEquals(count("select price from ticks where seq=13"),count("select opening from bars where minute=0"));
+        var state=app.state();app.replay();drain();assertEquals(state,app.state());
+    }
     
     
     int worker(Pipe pipe,long offset,String phase)throws Exception{
