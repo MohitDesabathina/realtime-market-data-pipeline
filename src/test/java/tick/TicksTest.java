@@ -43,7 +43,14 @@ class TicksTest {
         assertEquals(count("select price from ticks where seq=13"),count("select opening from bars where minute=0"));
         var state=app.state();app.replay();drain();assertEquals(state,app.state());
     }
-    
+    @Test void pressure(){
+        app.generate(2000,4);
+        assertThrows(Ticks.Busy.class,()->app.generate(2000,1));
+        assertEquals(2001,count("SELECT next_seq FROM feed"));
+        assertThrows(Ticks.Busy.class,app::replay);
+        assertThrows(IllegalArgumentException.class,()->app.receive(1,"1,1,0,4",0));
+        assertEquals(0,count("select count(*) from ticks"));
+    }
     
     int worker(Pipe pipe,long offset,String phase)throws Exception{
         var child=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),
