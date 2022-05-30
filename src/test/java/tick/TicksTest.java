@@ -51,7 +51,12 @@ class TicksTest {
         assertThrows(IllegalArgumentException.class,()->app.receive(1,"1,1,0,4",0));
         assertEquals(0,count("select count(*) from ticks"));
     }
-    
+    @Test void conflictingSequence(){
+        app.db.execute("INSERT INTO spool(payload) VALUES('1,1,1,1'),('1,1,1,2')");
+        app.receive(1,"1,1,1,1",8);
+        assertThrows(IllegalStateException.class,()->app.receive(2,"1,1,1,2",9));
+        assertEquals(1,app.lag());
+    }
     int worker(Pipe pipe,long offset,String phase)throws Exception{
         var child=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),
             "-Djava.io.tmpdir="+Path.of(".runtime").toAbsolutePath(),"-cp",
