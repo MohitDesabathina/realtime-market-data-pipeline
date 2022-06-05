@@ -65,7 +65,21 @@ class TicksTest {
             String.valueOf(offset),phase).redirectErrorStream(true).redirectOutput(Path.of("target",phase+".log").toFile()).start();
         assertTrue(child.waitFor(75,TimeUnit.SECONDS));return child.exitValue();
     }
-    
+    @Test @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="full",matches="true")
+    void crash()throws Exception{
+        try(var pipe=new Pipe()){
+            String msg="2,1,1000,123,11";
+            app.db.update("insert into spool(payload) values(?)",msg);
+            var record=new org.apache.kafka.clients.producer.ProducerRecord<String,String>(Pipe.TOPIC,0,"k",msg);
+            long offset=pipe.producer.send(record).get().offset();
+            assertEquals(71,worker(pipe,offset,"before"));assertEquals(1,app.lag());
+            assertEquals(0,count("select count(*) from ticks"));
+            assertEquals(72,worker(pipe,offset,"after"));assertEquals(0,app.lag());
+            assertEquals(0,worker(pipe,offset,"redeliver"));
+            assertEquals(1,count("select count(*) from receipt"));
+            assertEquals(11,count("select volume from bars"));
+        }
+    }
     
 
     
