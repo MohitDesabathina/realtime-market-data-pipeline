@@ -80,7 +80,18 @@ class TicksTest {
             assertEquals(11,count("select volume from bars"));
         }
     }
-    
+    @Test @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="full",matches="true")
+    void load()throws Exception{
+        app.generate(1500,123);
+        var rows=new ArrayList<String>();rows.add("elapsed_ns");
+        while(app.lag()>0)for(var p:app.pending()){
+            long t=System.nanoTime();app.receive(p.id(),p.payload(),p.id());
+            if(p.id()>1000&&p.id()<=1500)rows.add(Long.toString(System.nanoTime()-t));
+        }
+        assertEquals(501,rows.size());
+        assertEquals(1412,count("SELECT count(*) FROM ticks"));
+        Files.write(Path.of("target","hot.csv"),rows);
+    }
 
     
 
