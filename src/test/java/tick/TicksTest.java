@@ -93,7 +93,29 @@ class TicksTest {
         Files.write(Path.of("target","hot.csv"),rows);
     }
 
-    
+    @Test void trailingGapRequiresDrainAndSurvivesReplay() {
+        app.generate(34, 8);
+        assertEquals("PENDING", app.reconcile().status());
+        assertEquals(0, ((Ticks.Quality)app.state().get("quality")).horizon());
+        drain();
+        var before = app.state();
+        assertEquals(List.of(17L,34L), before.get("missing"));
+        assertEquals(List.of(new Ticks.Gap(17,17), new Ticks.Gap(34,34)), before.get("ranges"));
+        var q = (Ticks.Quality) before.get("quality");
+        assertEquals(34, q.horizon());
+        assertEquals(33, q.receivedThrough());
+        assertEquals(3200.0/34, q.coveragePct(), 1e-9);
+        assertEquals(6.25, q.latePct(), 1e-9);
+        assertEquals(60_000, q.maxDelayMs());
+        var first = app.reconcile();
+        assertEquals("MATCH", first.status());
+        assertEquals(32, first.ticks());
+        assertEquals(3, first.bars());
+        app.replay();
+        drain();
+        assertEquals(first, app.reconcile());
+        assertEquals(before, app.state());
+    }
 
     
 
