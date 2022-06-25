@@ -117,7 +117,19 @@ class TicksTest {
         assertEquals(before, app.state());
     }
 
-    
+    @Test void boundedSparseRangeAndWeightedPrice() {
+        app.db.execute("INSERT INTO spool(payload) VALUES('1,1,200,100'),('2,1000000000000,200,200,3')");
+        drain();
+        var state = app.state();
+        assertEquals(List.of(new Ticks.Gap(2,999999999999L)), state.get("ranges"));
+        assertEquals(20, ((List<?>)state.get("missing")).size());
+        var q = (Ticks.Quality) state.get("quality");
+        assertEquals(175.0, q.vwapCents(), 1e-9);
+        assertEquals(100, count("select opening from bars"));
+        assertEquals(200, count("select closing from bars"));
+        assertEquals("MATCH", app.reconcile().status());
+        assertEquals(4, app.reconcile().volume());
+    }
 
     
 
