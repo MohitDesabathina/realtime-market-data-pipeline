@@ -131,7 +131,21 @@ class TicksTest {
         assertEquals(4, app.reconcile().volume());
     }
 
-    
+    @Test void detectsDriftAndRepairsViaReplay() {
+        app.generate(50, 22);
+        drain();
+        var original = app.reconcile();
+        app.db.execute("UPDATE ticks SET price=1,late=true WHERE seq=1; DELETE FROM receipt WHERE id=2");
+        var audit = app.reconcile();
+        assertEquals("MISMATCH", audit.status());
+        assertTrue(audit.mismatches().contains("Missing or invalid receipt at spool 2"));
+        assertTrue(audit.mismatches().contains("Tick mismatch at sequence 1"));
+        assertTrue(audit.mismatches().contains("Bar mismatch at minute 0"));
+        assertEquals(1, count("select price from ticks where seq=1"));
+        app.replay();
+        drain();
+        assertEquals(original, app.reconcile());
+    }
 
     
 }
