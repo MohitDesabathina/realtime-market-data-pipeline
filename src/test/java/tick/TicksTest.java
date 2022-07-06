@@ -147,5 +147,15 @@ class TicksTest {
         assertEquals(original, app.reconcile());
     }
 
-    
+    @Test void cacheTracksArrivalsAndZeroEmissionBurst() {
+        var empty = (Ticks.Quality) app.state().get("quality");
+        assertNull(empty.vwapCents());
+        assertNull(empty.coveragePct());
+        app.generate(16, 42);
+        drain();
+        var original = app.state();
+        assertSame(original, app.state());
+        app.generate(1, 42);
+        assertEquals(List.of(17L), app.state().get("missing"));
+    }
 }
