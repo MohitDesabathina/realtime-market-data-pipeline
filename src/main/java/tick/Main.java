@@ -54,7 +54,8 @@ class Controller {
         try{pipe.pump(ticks);online=true;}catch(Exception failure){online=false;}
     }
     record Burst(int count,long seed){}
-    
+    @PostMapping(value="/burst",headers="X-Lab=local")
+    Object burst(@RequestBody Burst request){ticks.generate(request.count,request.seed);return ticks.state();}
     
     
     @GetMapping("/state") Object state(){return Map.of("online",online,"feed",ticks.state());}
