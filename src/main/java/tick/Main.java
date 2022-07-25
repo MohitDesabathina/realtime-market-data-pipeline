@@ -56,7 +56,8 @@ class Controller {
     record Burst(int count,long seed){}
     @PostMapping(value="/burst",headers="X-Lab=local")
     Object burst(@RequestBody Burst request){ticks.generate(request.count,request.seed);return ticks.state();}
-    
+    @PostMapping(value="/replay",headers="X-Lab=local")
+    Object replay(){synchronized(pipe){ticks.replay();}return ticks.state();}
     
     @GetMapping("/state") Object state(){return Map.of("online",online,"feed",ticks.state());}
     @ExceptionHandler(Ticks.Busy.class) @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS) void busy(){}
