@@ -58,7 +58,7 @@ class Controller {
     Object burst(@RequestBody Burst request){ticks.generate(request.count,request.seed);return ticks.state();}
     @PostMapping(value="/replay",headers="X-Lab=local")
     Object replay(){synchronized(pipe){ticks.replay();}return ticks.state();}
-    
+    @GetMapping("/reconcile") Object reconcile(){return ticks.reconcile();}
     @GetMapping("/state") Object state(){return Map.of("online",online,"feed",ticks.state());}
     @ExceptionHandler(Ticks.Busy.class) @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS) void busy(){}
     @ExceptionHandler(IllegalArgumentException.class) @ResponseStatus(HttpStatus.BAD_REQUEST) void invalid(){}
