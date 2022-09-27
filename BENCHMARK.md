@@ -1,0 +1,3 @@
+# Sink latency
+Windows x64, Core i5-12500T, Temurin 21.0.13.1+2. Run verify.bat full to regenerate target/hot.csv. TicksTest.load generates 1,500 sequences then consumes persisted spool messages directly through the transactional PostgreSQL sink. Samples are spool IDs 1,001 through 1,500 after 1,000 warm-up receipts. Includes duplicate detection and synchronous commits. Excludes Kafka, HTTP and charting. Final count 1,412 distinct ticks. These are local sink measurements and cannot establish broker or cluster performance.
+Raw samples in evidence/hot.csv (elapsed nanoseconds). Sorted nearest ranks for 500 samples give p50 0.8499 ms, p95 1.3664 ms and p99 1.9337 ms. Single shared workstation run, local services only.
