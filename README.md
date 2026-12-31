@@ -2,7 +2,11 @@
 
 Tickline sends generated market ticks through Kafka and builds minute bars in PostgreSQL. The feed deliberately drops, duplicates and delays ticks so you can examine gaps and corrections to earlier bars.
 
-[Implementation](src/main/java/tick/Ticks.java) · [Tests](src/test/java/tick/TicksTest.java) · [Architecture](ARCHITECTURE.md) · [Benchmark](BENCHMARK.md)
+[Implementation](src/main/java/tick/Ticks.java) · [Tests](src/test/java/tick/TicksTest.java) · [Architecture](ARCHITECTURE.md) · [Benchmark](BENCHMARK.md) · [CI runs](https://github.com/MohitDesabathina/realtime-market-data-pipeline/actions/workflows/ci.yml)
+
+[Regression test](https://github.com/MohitDesabathina/realtime-market-data-pipeline/blob/b75c513474f1a2766528ecb662bdcf30ce9fb62c/src/test/java/tick/TicksTest.java#L54) · Two different payloads claim the same sequence. The second fails and stays pending for investigation.
+
+> **Project history.** Published on GitHub in December 2026. The commit history includes reconstructed milestones. [Development notes](STATUS.md) explain the dates and the scope of the tests.
 
 Synthetic data for a trusted local workstation. Keep the database and API private. No user authentication.
 
@@ -20,7 +24,3 @@ For optional containers, use TICK_PG_PASSWORD with docker compose up -d and TICK
 
 ## Integrity monitor
 Select a candle or a table row for detail. Filter recent bars by direction and volume before exporting CSV. VWAP uses quantity-weighted prices across unique ticks, independent of filters. GET /api/reconcile checks the spool against receipts, ticks and event-time bars. PENDING means wait for drainage. MISMATCH returns up to 20 examples. Replay only after preserving evidence. It cannot recover trades absent from the spool. Only one check runs at once. Counts must be integers.
-
-## Project history
-
-Some Git dates represent reconstructed portfolio milestones and may differ from actual development dates. [Development notes](STATUS.md) record local checks and limitations.

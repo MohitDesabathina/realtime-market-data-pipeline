@@ -1,4 +1,14 @@
-> **Historical development log.** Checkpoints, pending tasks and artifact paths refer to the local builds described below. Files mentioned here may be absent from this checkout. See the [README](README.md) for usage instructions and notes on reconstructed dates.
+# Development notes
+
+GitHub records December 30, 2026 (UTC) as the creation date of this repository. Earlier commit dates include reconstructed milestones and cannot establish the original development timeline. For example, the [version of STATUS.md recorded on 2022-09-27](https://github.com/MohitDesabathina/realtime-market-data-pipeline/blob/4f5c58b83be0722b87cf170e144ffccf0f804b8f/STATUS.md) contains a reference to 2026-12-30.
+
+Earlier work logs refer to “Agent 2.” The [documentation change](https://github.com/MohitDesabathina/realtime-market-data-pipeline/commit/db9f1b1a14e5669ad37b176a404c8bf847c439e1) preserves the original wording in its diff. That label does not identify the author of individual code changes.
+
+OpenAI Codex assisted with documentation and CI configuration. See the [workflow](.github/workflows/ci.yml) for the checks it runs and [GitHub Actions](https://github.com/MohitDesabathina/realtime-market-data-pipeline/actions/workflows/ci.yml) for results by commit. The [benchmark notes](BENCHMARK.md) describe the available measurements.
+
+## Historical log
+
+The entries below retain the original build notes. Pending tasks, local paths and packaging results reflect those runs. Some referenced files are outside this repository. Follow the [README](README.md) for current instructions.
 
 # IMPLEMENTING | New app. Approval row inspected. Next verify core workflow.
 Bootstrap Maven package -DskipTests exit 0 14.767s. Added sequenced ingest, replay, sink, Kafka and process fault tests. Next run full integration suite.
