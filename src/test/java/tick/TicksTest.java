@@ -158,4 +158,23 @@ class TicksTest {
         app.generate(1, 42);
         assertEquals(List.of(17L), app.state().get("missing"));
     }
+
+    @Test void duplicateDeliveriesKeepSeparateReceiptsButOneTrade() {
+        String tick = "2,1,1000,250,7";
+        app.db.update("INSERT INTO spool(payload) VALUES (?), (?)", tick, tick);
+        app.receive(1, tick, 80);
+        app.receive(1, tick, 81);
+        assertEquals(80, count("SELECT broker_pos FROM receipt WHERE id=1"));
+        assertEquals(1, app.lag());
+        app.receive(2, tick, 82);
+        assertEquals(82, count("SELECT broker_pos FROM receipt WHERE id=2"));
+        assertEquals(2, count("SELECT count(*) FROM receipt"));
+        assertEquals(7, count("SELECT volume FROM bars WHERE minute=0"));
+
+        app.replay();
+        drain();
+        assertEquals(2, count("SELECT count(*) FROM receipt"));
+        assertEquals(1, count("SELECT trades FROM bars WHERE minute=0"));
+        assertEquals(7, count("SELECT volume FROM bars WHERE minute=0"));
+    }
 }
