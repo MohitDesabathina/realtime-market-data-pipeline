@@ -1,4 +1,9 @@
-# Tickline
+# Tickline · Real-Time Market Data Pipeline
+
+Tickline sends generated market ticks through Kafka and builds minute bars in PostgreSQL. The feed deliberately drops, duplicates and delays ticks so you can examine gaps and corrections to earlier bars.
+
+[Implementation](src/main/java/tick/Ticks.java) · [Tests](src/test/java/tick/TicksTest.java) · [Architecture](ARCHITECTURE.md) · [Benchmark](BENCHMARK.md)
+
 Synthetic data for a trusted local workstation. Keep the database and API private. No user authentication.
 
 ## Local workflow
@@ -8,10 +13,14 @@ On macOS use sh setup.sh, sh verify.sh fast, sh verify.sh full and sh run.sh. ma
 The embedded server uses .runtime/data. Back up the directory after shutdown. Preserve the original if startup fails. Check for another instance and restore a known good copy separately. Never force a lock open. Test databases are separate. Reproduce Windows packaging with pwsh -NoProfile -File release.ps1 from a Git working tree with JAVA_HOME set, Git, Edge and PowerShell 7 available. The source archives omit runtime and private logs.
 
 ## Simulated market
-One synthetic symbol. Each burst advances the sequence, suppresses every 17th tick, duplicates each 11th emitted sequence divisible by 11, and delays event time by 65 seconds on sequences divisible by 13. The generator uses integer cents. Schema v1 supplies an implicit size of one, v2 includes quantity. Event timestamps are milliseconds from a synthetic origin. Late means older than the greatest timestamp seen. Minute bars use event time with sequence as tie breaker. Gap coverage uses the highest observed sequence during delivery and includes trailing omissions once drained.
+One synthetic symbol. Each burst advances the sequence, suppresses every 17th tick, duplicates each remaining sequence divisible by 11, and delays event time by 65 seconds on sequences divisible by 13. The generator uses integer cents. Schema v1 supplies an implicit size of one, v2 includes quantity. Event timestamps are milliseconds from a synthetic origin. Late means older than the greatest timestamp seen. Minute bars use event time with sequence as tie breaker. Gap coverage uses the highest observed sequence during delivery and includes trailing omissions once drained.
 
 POST /api/burst with X-Lab set to local and JSON {"count":50,"seed":22}. Inputs outside 1–2,000 return 400. New bursts cannot push the pending queue over 4,096. HTTP 429 tells clients to wait. GET /api/state shows backlog, first 20 gaps and latest 30 minutes. POST /api/replay with the same header when drained resets and rebuilds the projections. Replay can temporarily exceed the admission limit. Retained history is unbounded. Use small local trials.
 For optional containers, use TICK_PG_PASSWORD with docker compose up -d and TICK_PG_PORT from docker compose port postgres 5432. To use a separate local Kafka container, provide a dedicated topic ticks.v1 with partition zero and set TICK_KAFKA to a loopback host and mapped port such as 127.0.0.1:19092. Only PostgreSQL is defined in Compose. The automated suite targets embedded services. Docker profile untested.
 
 ## Integrity monitor
 Select a candle or a table row for detail. Filter recent bars by direction and volume before exporting CSV. VWAP uses quantity-weighted prices across unique ticks, independent of filters. GET /api/reconcile checks the spool against receipts, ticks and event-time bars. PENDING means wait for drainage. MISMATCH returns up to 20 examples. Replay only after preserving evidence. It cannot recover trades absent from the spool. Only one check runs at once. Counts must be integers.
+
+## Project history
+
+Some Git dates represent reconstructed portfolio milestones and may differ from actual development dates. [Development notes](STATUS.md) record local checks and limitations.

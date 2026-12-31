@@ -1,3 +1,5 @@
+> **Historical development log.** Checkpoints, pending tasks and artifact paths refer to the local builds described below. Files mentioned here may be absent from this checkout. See the [README](README.md) for usage instructions and notes on reconstructed dates.
+
 # IMPLEMENTING | New app. Approval row inspected. Next verify core workflow.
 Bootstrap Maven package -DskipTests exit 0 14.767s. Added sequenced ingest, replay, sink, Kafka and process fault tests. Next run full integration suite.
 Maven -B -ntp -Dfull=true verify 7 passed exit 0 40.833s evidence/full.log. Worker JVMs 71 before commit, 72 after and 0 on redelivery left one receipt and 11 volume. Windows Kafka cleanup AccessDeniedException. OSV 267 JARs 4 flags. Next fresh setup.
