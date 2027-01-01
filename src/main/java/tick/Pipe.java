@@ -16,11 +16,19 @@ final class Pipe implements AutoCloseable {
     final EmbeddedKafkaKraftBroker broker;
     final KafkaProducer<String,String> producer;
     final KafkaConsumer<String,String> reader;
-    final TopicPartition partition=new TopicPartition(TOPIC,0);
+    final int partitions;
+    static int route(long sequence,int partitions){
+        return (int)((sequence-1)%partitions);
+    }
     Pipe(){
+        this(Integer.parseInt(System.getenv().getOrDefault("TICK_PARTITIONS","1")));
+    }
+    Pipe(int partitions){
+        if(partitions<1||partitions>16)throw new IllegalArgumentException("TICK_PARTITIONS must be 1 to 16");
+        this.partitions=partitions;
         String servers=System.getenv("TICK_KAFKA");
         if(servers==null||Boolean.getBoolean("tick.probe")){
-            broker=new EmbeddedKafkaKraftBroker(1,1,TOPIC);
+            broker=new EmbeddedKafkaKraftBroker(1,partitions,TOPIC);
             broker.afterPropertiesSet();
             servers=broker.getBrokersAsString();
         }else{
@@ -31,7 +39,7 @@ final class Pipe implements AutoCloseable {
             new StringSerializer(),new StringSerializer());
         reader=new KafkaConsumer<>(Map.of("bootstrap.servers",servers,"enable.auto.commit",false),
             new StringDeserializer(),new StringDeserializer());
-        reader.assign(List.of(partition));
+
     }
     // pending() returns the first 100 uncommitted spool rows in id order.
     // Failures may republish a suffix. Only receive() advances durable progress.
@@ -41,23 +49,33 @@ final class Pipe implements AutoCloseable {
 
         var sends = new ArrayList<Future<RecordMetadata>>(rows.size());
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        for (var item : rows) {
+        int[] lanes=new int[rows.size()];
+        for (int i=0;i<rows.size();i++) {
+            var item=rows.get(i);
             if (System.nanoTime() - deadline >= 0) throw new TimeoutException("Broker publish timeout");
             String raw = item.payload();
-            sends.add(producer.send(new ProducerRecord<>(TOPIC, partition.partition(), raw, raw)));
+            lanes[i]=route(Ticks.Tick.parse(raw).seq(),partitions);
+            sends.add(producer.send(new ProducerRecord<>(TOPIC, lanes[i], raw, raw)));
         }
 
         // Allow Kafka to coalesce writes. Fence the batch on all producer acknowledgements.
         long[] offsets = new long[rows.size()];
-        long previous = -1;
+        var waiting=new LinkedHashMap<TopicPartition,ArrayDeque<Integer>>();
+        long[] previous=new long[partitions];
+        Arrays.fill(previous,-1);
         for (int i = 0; i < sends.size(); i++) {
             var ack = sends.get(i).get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
-            if (!TOPIC.equals(ack.topic()) || ack.partition() != partition.partition() || ack.offset() <= previous)
+            if (!TOPIC.equals(ack.topic()) || ack.partition() != lanes[i] || ack.offset() <= previous[lanes[i]])
                 throw new IllegalStateException("Unexpected broker acknowledgement");
-            offsets[i] = previous = ack.offset();
+            offsets[i] = previous[lanes[i]] = ack.offset();
+            var partition=new TopicPartition(TOPIC,lanes[i]);
+            waiting.computeIfAbsent(partition,k->new ArrayDeque<>()).add(i);
         }
 
-        reader.seek(partition, offsets[0]);
+        reader.assign(waiting.keySet());
+        waiting.forEach((partition,queue)->reader.seek(partition,offsets[queue.getFirst()]));
+        // Kafka can return partitions in any order. Commit only a verified spool prefix.
+        boolean[] verified=new boolean[rows.size()];
         int next = 0;
         long remaining = TimeUnit.SECONDS.toNanos(5);
         while (next < rows.size()) {
@@ -65,15 +83,23 @@ final class Pipe implements AutoCloseable {
             long started = System.nanoTime();
             var batch = reader.poll(Duration.ofNanos(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(500))));
             remaining -= System.nanoTime() - started;
-            for (var record : batch.records(partition)) {
-                // Other publishers can occupy offsets between our acknowledged writes.
-                if (record.offset() < offsets[next]) continue;
-                var item = rows.get(next);
-                if (record.offset() != offsets[next] || !item.payload().equals(record.key())
-                        || !item.payload().equals(record.value()))
+            for (var record : batch) {
+                var queue=waiting.get(new TopicPartition(record.topic(),record.partition()));
+                if(queue==null)throw new IllegalStateException("Unexpected broker partition");
+                if(queue.isEmpty())continue;
+                int index=queue.getFirst();
+                if(record.offset()<offsets[index])continue;
+                String expected=rows.get(index).payload();
+                if(record.offset()!=offsets[index] || !expected.equals(record.key()) ||
+                        !expected.equals(record.value()))
                     throw new IllegalStateException("Unexpected broker receipt");
-                store.receive(item.id(), record.value(), record.offset());
-                if (++next == rows.size()) break;
+                verified[index]=true;
+                queue.removeFirst();
+            }
+            while(next<rows.size() && verified[next]){
+                var item=rows.get(next);
+                store.receive(item.id(),item.payload(),lanes[next],offsets[next]);
+                next++;
             }
         }
         return next;

@@ -29,6 +29,35 @@ class TicksTest {
     void drain(){
         while(app.lag()>0)for(var p:app.pending())app.receive(p.id(),p.payload(),p.id());
     }
+    @Test void routingBoundsAndDuplicateSequence(){
+        assertThrows(IllegalArgumentException.class,()->new Pipe(0));
+        assertThrows(IllegalArgumentException.class,()->new Pipe(17));
+        assertEquals(0,Pipe.route(1,3));
+        assertEquals(1,Pipe.route(11,3));
+        assertEquals(0,Pipe.route(Long.MAX_VALUE,1));
+    }
+
+    @Test @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="full",matches="true")
+    void threePartitionsPreserveSpoolOrderAcrossReplay()throws Exception{
+        app.generate(150,22);
+        drain();
+        var reference=app.state();
+        var audit=app.reconcile();
+        app.replay();
+        try(var pipe=new Pipe(3)){
+            assertEquals(100,pipe.pump(app));
+            assertTrue(pipe.pump(app)>0);
+            assertEquals(0,pipe.pump(app));
+            assertEquals(3,count("SELECT count(DISTINCT broker_partition) FROM receipt"));
+            assertEquals(0,count("""
+                SELECT count(*) FROM receipt JOIN spool USING(id)
+                WHERE broker_partition <> (split_part(payload,',',2)::bigint-1)%3
+                """));
+            assertEquals(reference,app.state());
+            assertEquals(audit,app.reconcile());
+        }
+    }
+
     @Test void schema(){
         assertEquals(1,Ticks.Tick.parse("1,1,22,94").size());
         assertEquals(3,Ticks.Tick.parse("2,1,22,94,3").size());

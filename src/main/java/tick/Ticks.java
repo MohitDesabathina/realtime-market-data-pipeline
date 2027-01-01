@@ -36,6 +36,7 @@ class Ticks {
                 size int NOT NULL,late boolean NOT NULL,payload text NOT NULL);
             CREATE INDEX IF NOT EXISTS watermark ON ticks(ms);
             CREATE TABLE IF NOT EXISTS receipt(id bigint PRIMARY KEY REFERENCES spool,broker_pos bigint NOT NULL);
+            ALTER TABLE receipt ADD COLUMN IF NOT EXISTS broker_partition integer NOT NULL DEFAULT 0;
             CREATE OR REPLACE VIEW bars AS
               SELECT ms/60000 AS minute,(array_agg(price ORDER BY ms,seq))[1] AS opening,
                 max(price) AS high,min(price) AS low,(array_agg(price ORDER BY ms DESC,seq DESC))[1] AS closing,
@@ -69,6 +70,10 @@ class Ticks {
             (r,i)->new Pending(r.getLong(1),r.getString(2)));
     }
     void receive(long id,String raw,long offset){
+        receive(id,raw,0,offset);
+    }
+    void receive(long id,String raw,int partition,long offset){
+        if(partition<0||offset<0)throw new IllegalArgumentException("Invalid broker position");
         var t=Tick.parse(raw);
         tx.executeWithoutResult(s->{
             String expected=db.queryForObject("SELECT payload FROM spool WHERE id=? FOR UPDATE",String.class,id);
@@ -79,7 +84,8 @@ class Ticks {
               """,t.seq,t.ms,t.price,t.size,t.ms,raw);
             if(n==0&&!raw.equals(db.queryForObject("SELECT payload FROM ticks WHERE seq=?",String.class,t.seq)))
                 throw new IllegalStateException("Conflicting sequence");
-            db.update("INSERT INTO receipt VALUES(?,?) ON CONFLICT DO NOTHING",id,offset);
+            db.update("INSERT INTO receipt(id,broker_pos,broker_partition) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                id,offset,partition);
             db.update("UPDATE spool SET done=true WHERE id=?",id);
             beforeCommit();
         });

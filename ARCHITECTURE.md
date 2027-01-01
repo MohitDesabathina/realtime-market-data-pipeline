@@ -1,6 +1,6 @@
 # Market data pipeline
-PostgreSQL retains an ordered spool with a 4,096-row admission limit on pending work and no retention limit. The dispatcher publishes each pending tick to partition zero, reads its assigned offset, and submits it to a transactional PostgreSQL sink. A source sequence uniqueness constraint suppresses redelivery even after broker restart. Store a receipt and update the acknowledged spool position in the same transaction as the tick. Bars are event-time views over unique ticks, so late arrivals revise historical bars automatically. A replay rebuilds the sink from the complete local spool. Embedded Kafka is transport, not the durable system of record.
-Enqueue up to 100 sends, verify increasing offsets, then read in partition order. Each receipt still commits independently. A read-only repeatable-read check reconstructs bars with Java arithmetic. Quiet polls reuse a snapshot until the spool or receipt stamp changes. Explicit reconciliation bypasses that cache.
+PostgreSQL retains an ordered spool with a 4,096-row admission limit on pending work and no retention limit. The dispatcher routes each pending tick to partition (source sequence − 1) modulo the configured partition count, reads its assigned offset, and submits it to a transactional PostgreSQL sink. A source sequence uniqueness constraint suppresses redelivery even after broker restart. Store a receipt and update the acknowledged spool position in the same transaction as the tick. Bars are event-time views over unique ticks, so late arrivals revise historical bars automatically. A replay rebuilds the sink from the complete local spool. Embedded Kafka is transport, not the durable system of record.
+Enqueue up to 100 sends, verify increasing offsets separately per partition, then seek each active partition to its first acknowledged offset. Each record must match the expected key and payload at that partition and offset. The dispatcher buffers up to 100 verification flags and commits only the verified prefix in spool order, preserving late-tick classification across partitions. Older receipts default to partition zero. Each receipt still commits independently. A read-only repeatable-read check reconstructs bars with Java arithmetic. Quiet polls reuse a snapshot until the spool or receipt stamp changes. Explicit reconciliation bypasses that cache.
 
 ## Delivery and consistency
 
@@ -8,7 +8,7 @@ Enqueue up to 100 sends, verify increasing offsets, then read in partition order
 flowchart LR
     A[Synthetic generator] --> B[PostgreSQL spool]
     B -->|Pending rows| C[Dispatcher]
-    C --> D[Kafka partition 0]
+    C --> D[Kafka partitions]
     D -->|Read assigned offsets| E[Transactional sink]
     E --> F[Unique ticks]
     E --> G[Receipts and spool completion]
